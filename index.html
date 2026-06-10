@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>學生成績認證系統</title>
+    <script src="https://cdn.ethers.io/lib/ethers-5.2.umd.min.js" type="application/javascript"></script>
+    <style>
+        body { font-family: sans-serif; padding: 20px; max-width: 600px; margin: auto; line-height: 1.6; }
+        .section { border: 1px solid #ddd; padding: 15px; margin-bottom: 20px; border-radius: 8px; }
+        input { display: block; width: 100%; margin: 10px 0; padding: 8px; box-sizing: border-box; }
+        button { background: #4CAF50; color: white; border: none; padding: 10px 15px; cursor: pointer; border-radius: 4px; }
+        button:hover { background: #45a049; }
+        #result { background: #f9f9f9; padding: 10px; margin-top: 10px; border-left: 5px solid #2196F3; }
+    </style>
+</head>
+<body>
+
+    <h2>🎓 基於區塊鏈的學生成績認證系統</h2>
+
+    <!-- 教師功能區 -->
+    <div class="section">
+        <h3>👩‍🏫 教師功能：新增成績</h3>
+        <input type="text" id="sId" placeholder="學號 (例如: A01)">
+        <input type="text" id="sName" placeholder="學生姓名">
+        <input type="text" id="sCourse" placeholder="課程名稱">
+        <input type="number" id="sScore" placeholder="成績">
+        <button onclick="addGrade()">寫入區塊鏈</button>
+    </div>
+
+    <!-- 查詢功能區 -->
+    <div class="section">
+        <h3>🔍 學生/第三方：驗證查詢</h3>
+        <input type="text" id="qId" placeholder="請輸入學號進行查詢">
+        <button onclick="getGrades()">查詢成績與驗證</button>
+        <div id="result">查詢結果將顯示於此...</div>
+    </div>
+
+    <script>
+        // 1. 設定合約資訊
+        const contractAddress = "0x52f713180EE81c8f2Dde7582665aF2dC7Db2313f";
+        const abi = [
+            "function addGrade(string memory _id, string memory _name, string memory _course, uint256 _score) public",
+            "function getStudentGrades(string memory _id) public view returns (string memory, tuple(string course, uint256 score, uint256 timestamp, address operator)[])"
+        ];
+
+        let signer;
+        let contract;
+
+        // 2. 初始化連線 MetaMask
+        async function init() {
+            if (window.ethereum) {
+                const provider = new ethers.providers.Web3Provider(window.ethereum);
+                await provider.send("eth_requestAccounts", []);
+                signer = provider.getSigner();
+                contract = new ethers.Contract(contractAddress, abi, signer);
+                console.log("已連接到 MetaMask");
+            } else {
+                alert("請安裝 MetaMask 錢包！");
+            }
+        }
+
+        // 3. 呼叫 addGrade 函數
+        async function addGrade() {
+            try {
+                await init();
+                const id = document.getElementById('sId').value;
+                const name = document.getElementById('sName').value;
+                const course = document.getElementById('sCourse').value;
+                const score = document.getElementById('sScore').value;
+
+                const tx = await contract.addGrade(id, name, course, score);
+                document.getElementById('result').innerText = "交易已發送，請等待鏈上確認...";
+                await tx.wait();
+                alert("成績新增成功！資料已永久寫入區塊鏈。");
+            } catch (err) {
+                console.error(err);
+                alert("錯誤：" + err.reason || err.message);
+            }
+        }
+
+        // 4. 呼叫 getStudentGrades 函數
+        async function getGrades() {
+            try {
+                await init();
+                const id = document.getElementById('qId').value;
+                const data = await contract.getStudentGrades(id);
+                
+                const name = data;
+                const grades = data[1];
+                
+                let output = `<b>學生姓名：</b> ${name}<br><b>成績清單：</b><br>`;
+                grades.forEach(g => {
+                    const date = new Date(g.timestamp * 1000).toLocaleString();
+                    output += `• ${g.course}: ${g.score}分 (日期: ${date})<br>`;
+                });
+                output += `<br><span style="color:green;">✓ 驗證成功：此資料來自區塊鏈，具備法律效力與不可竄改性。</span>`;
+                
+                document.getElementById('result').innerHTML = output;
+            } catch (err) {
+                document.getElementById('result').innerHTML = `<span style="color:red;">✗ 查無資料：該學號尚未在系統中註冊。</span>`;
+            }
+        }
+    </script>
+</body>
+</html>
